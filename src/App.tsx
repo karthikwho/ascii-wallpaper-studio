@@ -4,9 +4,10 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
 } from "react";
 import {
-  AsciiPanel,
+  Panel,
   Segmented,
   Slider,
   TermButton,
@@ -17,24 +18,19 @@ import {
   PRESETS,
   computeGeometry,
   downloadBlob,
-  drawGrid,
+  extractPalette,
+  makeRandomPatch,
+  renderAscii,
+  styleMeta,
+  STYLES,
   gridToHtml,
-  gridToText,
   pickRecorderMime,
   rampFor,
-  sampleGrid,
   type AsciiSettings,
   type Geometry,
-  type GridData,
+  type RenderResult,
 } from "./lib/ascii";
 
-const BANNER = String.raw`
- █████╗ ███████╗ ██████╗ ██╗██╗
-██╔══██╗██╔════╝██╔════╝ ██║██║
-███████║███████╗██║      ██║██║
-██╔══██║╚════██║██║      ██║██║
-██║  ██║███████║╚██████╗ ██║██║
-╚═╝  ╚═╝╚══════╝ ╚═════╝ ╚═╝╚═╝`.trim();
 
 const FONT_OPTIONS = [
   { value: "'JetBrains Mono', monospace", label: "JetBrains Mono" },
@@ -45,15 +41,15 @@ const FONT_OPTIONS = [
 ];
 
 const RESOLUTIONS = [
-  { value: "1920x1080", label: "1920×1080 .desktop" },
-  { value: "1280x720", label: "1280×720 ..720p" },
-  { value: "1080x1920", label: "1080×1920 .phone" },
-  { value: "720x1280", label: "720×1280 ..story" },
-  { value: "source", label: "SOURCE ASPECT" },
+  { value: "1920x1080", label: "1920×1080 Desktop" },
+  { value: "1280x720", label: "1280×720" },
+  { value: "1080x1920", label: "1080×1920 Phone" },
+  { value: "720x1280", label: "720×1280 Story" },
+  { value: "source", label: "Source aspect" },
 ];
 
 type Source =
-  | { kind: "video"; name: string; url: string; w: number; h: number; duration: number }
+  | { kind: "video"; name: string; url: string; w: number; h: number; duration: number; live?: boolean }
   | { kind: "image"; name: string; url: string; w: number; h: number; duration: 0 };
 
 function settingsFromHash(): AsciiSettings {
@@ -91,11 +87,14 @@ export default function App() {
   const [notice, setNotice] = useState<string>("");
   const [fontTick, setFontTick] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [palette, setPalette] = useState<string[]>([]);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imgElRef = useRef<HTMLImageElement | null>(null);
-  const lastGridRef = useRef<{ grid: GridData; geo: Geometry } | null>(null);
+  const lastGridRef = useRef<RenderResult | null>(null);
+  const webcamStreamRef = useRef<MediaStream | null>(null);
+  const frameCountRef = useRef(0);
   const exportCancelRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const objectUrlRef = useRef<string | null>(null);
@@ -104,24 +103,6 @@ export default function App() {
     setSettings((prev) => ({ ...prev, ...p }));
   }, []);
 
-  // faint ASCII-pattern page background, generated once
-  const bgPattern = useMemo(() => {
-    const chars = "$B%8&WM#*oahkbdpqwmZO0QLCJUYXzcvunxrjft/\\|()1{}[]?-_+~<>i!lI;:,\"^`'.xzv0";
-    const lines: string[] = [];
-    let seed = 42;
-    const rnd = () => {
-      seed = (seed * 1103515245 + 12345) % 2147483648;
-      return seed / 2147483648;
-    };
-    for (let y = 0; y < 46; y++) {
-      let line = "";
-      for (let x = 0; x < 230; x++) {
-        line += rnd() < 0.42 ? " " : chars[Math.floor(rnd() * chars.length)];
-      }
-      lines.push(line);
-    }
-    return lines.join("\n");
-  }, []);
 
   // wait for webfonts so glyph measurement matches rendering
   useEffect(() => {
@@ -156,12 +137,10 @@ export default function App() {
       ctx: CanvasRenderingContext2D,
       geo: Geometry,
       s: AsciiSettings,
-    ): GridData | null => {
+  ): RenderResult | null => {
       const el = source?.kind === "video" ? videoRef.current : imgElRef.current;
       if (!el) return null;
-      const grid = sampleGrid(el, geo, s);
-      drawGrid(ctx, grid, geo, s);
-      return grid;
+      return renderAscii(ctx, el, geo, s);
     },
     [source],
   );
@@ -176,8 +155,13 @@ export default function App() {
       const ctx = canvas?.getContext("2d");
       if (!canvas || !ctx) return;
       if (source.kind === "image" && !imgElRef.current) return;
-      const grid = drawFromSource(ctx, previewGeo, settingsRef.current);
-      if (grid) lastGridRef.current = { grid, geo: previewGeo };
+      const result = drawFromSource(ctx, previewGeo, settingsRef.current);
+      if (result) {
+        lastGridRef.current = result;
+        if (++frameCountRef.current % 24 === 0) {
+          setPalette(extractPalette(result.paletteColors));
+        }
+      }
       if (source.kind === "video" && videoRef.current) {
         setTime(videoRef.current.currentTime);
       }
@@ -187,8 +171,26 @@ export default function App() {
   }, [source, previewGeo, drawFromSource]);
 
   // ---- source loading -----------------------------------------------------
+  const stopWebcam = useCallback(() => {
+    webcamStreamRef.current?.getTracks().forEach((tr) => tr.stop());
+    webcamStreamRef.current = null;
+  }, []);
+
+  const startWebcam = useCallback(async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      webcamStreamRef.current?.getTracks().forEach((tr) => tr.stop());
+      webcamStreamRef.current = stream;
+      setSource({ kind: "video", name: "webcam (live)", url: "", w: 1280, h: 720, duration: 0, live: true });
+      setNotice("");
+    } catch {
+      setNotice("!! webcam blocked or unavailable in this browser");
+    }
+  }, []);
+
   const setSourceUrl = useCallback(
     (kind: "video" | "image", name: string, url: string, revokeUrl: string | null) => {
+      stopWebcam();
       if (objectUrlRef.current === url) return;
       if (objectUrlRef.current && objectUrlRef.current !== revokeUrl) {
         URL.revokeObjectURL(objectUrlRef.current);
@@ -210,7 +212,7 @@ export default function App() {
       }
       setNotice("");
     },
-    [],
+    [stopWebcam],
   );
 
   const onFile = useCallback(
@@ -229,11 +231,26 @@ export default function App() {
     [setSourceUrl],
   );
 
+  // auto-load the sample on first visit so the studio opens alive
+  const autoLoadedRef = useRef(false);
+  useEffect(() => {
+    if (autoLoadedRef.current) return;
+    autoLoadedRef.current = true;
+    if (!location.hash.includes("empty")) {
+      setSourceUrl("video", "naruto-sunset (sample)", "/samples/naruto-sunset.mp4", null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // video element wiring
   useEffect(() => {
     const v = videoRef.current;
     if (!v || !source || source.kind !== "video") return;
-    v.src = source.url;
+    if (source.live) {
+      v.srcObject = webcamStreamRef.current;
+    } else {
+      v.src = source.url;
+    }
     v.loop = loop;
     v.playbackRate = rate;
     v.load();
@@ -243,6 +260,8 @@ export default function App() {
           ? { ...prev, w: v.videoWidth || 1280, h: v.videoHeight || 720, duration: v.duration || 0 }
           : prev,
       );
+      // muted autoplay: studio opens with living ASCII, not a black void
+      void v.play().catch(() => undefined);
     };
     const onPlay = () => setPlaying(true);
     const onPause = () => setPlaying(false);
@@ -311,18 +330,52 @@ export default function App() {
     if (!source || !exportGeo) return;
     const el = source.kind === "video" ? videoRef.current : imgElRef.current;
     if (!el) return;
-    const grid = sampleGrid(el, exportGeo, settingsRef.current);
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const result = renderAscii(ctx, el, exportGeo, settingsRef.current);
     if (kind === "txt") {
-      downloadBlob(new Blob([gridToText(grid, exportGeo.cols, exportGeo.rows)], { type: "text/plain" }), `${stemOf()}_ascii.txt`);
-    } else {
-      downloadBlob(new Blob([gridToHtml(grid, exportGeo.cols, exportGeo.rows, stemOf())], { type: "text/html" }), `${stemOf()}_ascii.html`);
+      if (!result.text) {
+        setNotice("!! TXT export works with the Glyphs, Braille and Edge Sketch styles");
+        return;
+      }
+      downloadBlob(new Blob([result.text], { type: "text/plain" }), `${stemOf()}_ascii.txt`);
+      return;
     }
+    // html
+    if (result.grid) {
+      downloadBlob(
+        new Blob([gridToHtml(result.grid, exportGeo.cols, exportGeo.rows, stemOf())], { type: "text/html" }),
+        `${stemOf()}_ascii.html`,
+      );
+      return;
+    }
+    if (settingsRef.current.styleId === "braille") {
+      const esc = (c: string) => (c === "&" ? "&amp;" : c === "<" ? "&lt;" : c);
+      const lines = result.text.trimEnd().split("\n").map((line, y) =>
+        [...line]
+          .map((ch, x) => {
+            const i = (y * exportGeo.cols + x) * 3;
+            const col = `rgb(${result.paletteColors[i]},${result.paletteColors[i + 1]},${result.paletteColors[i + 2]})`;
+            return `<span style="color:${col}">${esc(ch)}</span>`;
+          })
+          .join(""),
+      );
+      const doc = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(stemOf())} (braille)</title><style>body{background:#000;margin:0;display:flex;justify-content:center;align-items:center;min-height:100vh}pre{font-family:monospace;font-size:11px;line-height:1.25}</style></head><body><pre>${lines.join("\n")}</pre></body></html>\n`;
+      downloadBlob(new Blob([doc], { type: "text/html" }), `${stemOf()}_ascii.html`);
+      return;
+    }
+    setNotice("!! HTML export works with the Glyphs, Braille and Edge Sketch styles");
   };
 
   const exportVideo = async () => {
     const v = videoRef.current;
     if (!v || !source || source.kind !== "video" || !exportGeo || exporting) return;
     const geo = exportGeo;
+    if (source.live) {
+      setNotice("!! live webcam can't be exported as video — grab a PNG still instead");
+      return;
+    }
     const mime = pickRecorderMime();
     if (!mime) {
       setNotice("!! this browser cannot record video (MediaRecorder missing)");
@@ -356,7 +409,7 @@ export default function App() {
     v.pause();
     v.currentTime = 0;
     await new Promise((res) => v.addEventListener("seeked", res, { once: true }));
-    drawGrid(ctx, sampleGrid(v, exportGeo, s), exportGeo, s);
+    renderAscii(ctx, v, geo, s);
     rec.start(200);
     await v.play().catch(() => undefined);
 
@@ -366,7 +419,7 @@ export default function App() {
           resolve();
           return;
         }
-        drawGrid(ctx, sampleGrid(v, exportGeo, s), exportGeo, s);
+        renderAscii(ctx, v, geo, s);
         setExportPct(Math.min(100, Math.round((100 * v.currentTime) / (v.duration || 1))));
         requestAnimationFrame(step);
       };
@@ -415,64 +468,76 @@ export default function App() {
   const recorderMime = useMemo(() => pickRecorderMime(), []);
   const outExt = recorderMime?.includes("mp4") ? "MP4" : "WEBM";
 
-  const statusLine = (label: string, value: string) =>
-    `| ${label.padEnd(8)}: ${value.slice(0, 19).padEnd(19)}|`;
-  const statusBox = [
-    "+------------------------------+",
-    statusLine("engine", "canvas/ascii.js"),
-    statusLine("source", source?.name ?? "---"),
-    statusLine("grid", previewGeo ? `${previewGeo.cols}x${previewGeo.rows}` : "---"),
-    statusLine("canvas", previewGeo ? `${previewGeo.canvasW}x${previewGeo.canvasH}` : "---"),
-    statusLine("mode", exporting ? "EXPORTING..." : source ? "LIVE" : "IDLE"),
-    "+------------------------------+",
-  ].join("\n");
 
   return (
     <div className="relative min-h-screen overflow-x-hidden">
-      {/* ASCII-pattern page background */}
-      <pre
-        aria-hidden
-        className="pointer-events-none fixed inset-0 -z-10 overflow-hidden whitespace-pre text-[11px] leading-[1.15] text-[#ffffff] opacity-[0.055] select-none"
-      >
-        {bgPattern}
-      </pre>
-
-      <div className="mx-auto max-w-[1500px] px-3 pb-16 sm:px-6">
-        {/* ---------------- header ---------------- */}
-        <header className="flex flex-wrap items-end justify-between gap-6 pt-6">
-          <div>
-            <pre
+      <div className="mx-auto max-w-[1440px] px-3 pb-24 sm:px-5 lg:pb-16">
+        {/* ---------------- top bar ---------------- */}
+        <header className="flex items-center justify-between py-5">
+          <div className="flex items-center gap-3">
+            <div
               aria-hidden
-              className="overflow-x-auto text-[9px] leading-[1.1] text-[#ffffff] drop-shadow-[0_0_12px_rgba(255,255,255,0.35)] sm:text-[11px]"
+              className="grid h-10 w-10 place-items-center rounded-2xl bg-white font-mono text-sm font-extrabold text-black shadow-[0_6px_24px_rgba(255,255,255,0.18)]"
             >
-              {BANNER}
-            </pre>
-            <p className="mt-2 text-sm text-[#f5f5f5]">
-              who needs 4k when you can have{" "}
-              <span className="text-[#ffffff]">ascii</span>
-              <span className="cursor-blink ml-1 inline-block h-4 w-2 translate-y-0.5 bg-[#ffffff]" />
-            </p>
-            <p className="mt-1 max-w-xl text-[12px] leading-relaxed text-[#a3a3a3]">
-              Drop a video or image, tune density + colours until it looks
-              *chef's kiss*, then export a live-wallpaper-ready ASCII video.
-              100% in-browser — your files never leave this tab.
-            </p>
+              $%
+            </div>
+            <div>
+              <p className="font-display text-base leading-tight font-semibold tracking-tight text-white">
+                ASCII Studio
+              </p>
+              <p className="font-mono text-[10px] tracking-[0.25em] text-neutral-500 uppercase">
+                wallpaper generator
+              </p>
+            </div>
           </div>
-          <pre
-            aria-hidden
-            className="hidden text-[11px] leading-[1.35] text-[#a3a3a3] lg:block"
-          >
-            {statusBox}
-          </pre>
+          <div className="flex items-center gap-3">
+            <span className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 font-mono text-[10px] tracking-[0.2em] text-neutral-400 uppercase sm:flex">
+              <span className="live-dot h-1.5 w-1.5 rounded-full bg-white" />
+              {exporting ? "Exporting" : source ? "Live preview" : "Ready"}
+            </span>
+            <a
+              href="https://github.com/karthikwho/ascii-wallpaper-studio"
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-full border border-white/15 px-4 py-2 text-xs font-medium text-neutral-200 transition-colors hover:border-white/40 hover:text-white"
+            >
+              GitHub
+            </a>
+          </div>
         </header>
 
-        <main className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_390px]">
+        {/* ---------------- slim title row (tool-first) ---------------- */}
+        <div className="anim-rise flex flex-wrap items-end justify-between gap-3 pb-5">
+          <div>
+            <h1 className="font-display text-2xl font-semibold tracking-tight text-white sm:text-[28px]">
+              Who needs 4K?{" "}
+              <span className="text-neutral-500">When you can have ASCII.</span>
+            </h1>
+            <p className="mt-1 text-sm text-neutral-400">
+              Drop a video or image, tune it live, export a wallpaper. 100% in-browser.
+            </p>
+          </div>
+          <div className="hidden flex-wrap gap-2 md:flex">
+            {["6 art styles", "320 cols · pure detail", "MP4 · PNG · TXT · HTML"].map(
+              (chip) => (
+                <span
+                  key={chip}
+                  className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 font-mono text-[10px] tracking-[0.15em] text-neutral-300 uppercase"
+                >
+                  {chip}
+                </span>
+              ),
+            )}
+          </div>
+        </div>
+
+        <main className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_370px] xl:gap-5">
           {/* ---------------- left: preview + transport + export ---------------- */}
-          <div className="min-w-0 space-y-4">
-            <AsciiPanel title="PREVIEW">
+          <div className="anim-rise min-w-0 space-y-4" style={{ animationDelay: "0.05s" }}>
+            <Panel title="PREVIEW">
               <div
-                className={`scanlines relative overflow-hidden border bg-black ${
-                  dragOver ? "border-[#ffffff]" : "border-[#2e2e2e]"
+                className={`relative overflow-hidden rounded-[20px] border bg-black shadow-[0_20px_60px_rgba(0,0,0,0.6)] ${
+                  dragOver ? "border-white" : "border-white/10"
                 }`}
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -489,16 +554,19 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="flex aspect-video w-full flex-col items-center justify-center gap-3 text-center text-[#a3a3a3] transition-colors hover:text-[#ffffff]"
+                    className="flex aspect-video w-full flex-col items-center justify-center gap-3 rounded-[20px] border border-dashed border-white/15 text-center text-neutral-400 transition-colors hover:border-white/40 hover:text-white"
                   >
-                    <span className="text-4xl" aria-hidden>
-                      ▼ ▼ ▼
+                    <span
+                      aria-hidden
+                      className="grid h-14 w-14 place-items-center rounded-full border border-white/15 bg-white/5 text-xl text-white"
+                    >
+                      ↓
                     </span>
-                    <span className="text-sm tracking-[0.2em]">
-                      [ DROP VIDEO / IMAGE HERE ]
+                    <span className="font-display text-base font-medium text-neutral-200">
+                      Drop a video or image here
                     </span>
-                    <span className="text-[11px]">
-                      mp4 · webm · mov · gif · png · jpg — or hit a sample below
+                    <span className="text-xs text-neutral-500">
+                      MP4 · WebM · MOV · GIF · PNG · JPG — or load a sample below
                     </span>
                   </button>
                 )}
@@ -517,7 +585,7 @@ export default function App() {
                     )}
                     {dragOver && (
                       <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/70 text-lg tracking-[0.3em] text-[#ffffff]">
-                        [ RELEASE TO LOAD ]
+                        Release to load
                       </div>
                     )}
                   </div>
@@ -527,13 +595,16 @@ export default function App() {
               {/* source row */}
               <div className="flex flex-wrap items-center gap-2">
                 <TermButton onClick={() => setSourceUrl("video", "naruto-sunset (sample)", "/samples/naruto-sunset.mp4", null)}>
-                  [ SAMPLE: SUNSET VIDEO ]
+                  Sample: Sunset video
                 </TermButton>
                 <TermButton onClick={() => setSourceUrl("image", "naruto-sunset (sample)", "/samples/naruto-sunset.jpg", null)}>
-                  [ SAMPLE: IMAGE ]
+                  Sample: Image
                 </TermButton>
                 <TermButton onClick={() => fileInputRef.current?.click()}>
-                  [ OPEN FILE… ]
+                  Open file…
+                </TermButton>
+                <TermButton onClick={() => void startWebcam()}>
+                  Use webcam
                 </TermButton>
                 <input
                   ref={fileInputRef}
@@ -545,28 +616,29 @@ export default function App() {
                     e.target.value = "";
                   }}
                 />
-                <span className="min-w-0 flex-1 truncate text-[11px] text-[#a3a3a3]">
+                <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-neutral-500">
                   {source
-                    ? `src: ${source.name} · ${source.w}x${source.h}${source.kind === "video" ? ` · ${fmtTime(source.duration)}` : ""}`
-                    : "src: <none — load something>"}
+                    ? `${source.name} · ${source.w}×${source.h}${source.kind === "video" ? ` · ${fmtTime(source.duration)}` : ""}`
+                    : "No source loaded"}
                 </span>
               </div>
 
               {/* transport */}
               {source?.kind === "video" && (
-                <div className="flex flex-wrap items-center gap-3 border border-[#2e2e2e] bg-black/40 px-3 py-2">
+                <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-2.5">
                   <button
                     type="button"
                     onClick={togglePlay}
                     disabled={exporting}
-                    className="w-10 border border-[#ffffff] bg-[#ffffff]/10 py-1 text-[#ffffff] hover:bg-[#ffffff] hover:text-black disabled:opacity-40"
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-sm text-black shadow transition-transform hover:scale-105 disabled:opacity-40"
                     aria-label={playing ? "Pause" : "Play"}
                   >
-                    {exporting ? "●●" : playing ? "❚❚" : "▶"}
+                    {exporting ? "●" : playing ? "❚❚" : "▶"}
                   </button>
                   <input
                     type="range"
                     className="term-range min-w-[120px] flex-1"
+                    style={{ "--p": `${source.duration ? (100 * time) / source.duration : 0}%` } as CSSProperties}
                     min={0}
                     max={source.duration || 0}
                     step={0.01}
@@ -578,15 +650,15 @@ export default function App() {
                     }}
                     aria-label="Seek"
                   />
-                  <span className="text-[11px] tabular-nums text-[#d4d4d4]">
+                  <span className="text-[11px] tabular-nums text-neutral-300">
                     {fmtTime(time)} / {fmtTime(source.duration)}
                   </span>
                   <button
                     type="button"
                     onClick={() => setLoop(!loop)}
-                    className={`border px-2 py-1 text-[11px] ${loop ? "border-[#ffffff] text-[#ffffff]" : "border-[#2e2e2e] text-[#a3a3a3]"}`}
+                    className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${loop ? "bg-white text-black" : "border border-white/15 text-neutral-400 hover:text-white"}`}
                   >
-                    LOOP {loop ? "ON" : "OFF"}
+                    Loop {loop ? "on" : "off"}
                   </button>
                   <Segmented
                     label=""
@@ -600,39 +672,39 @@ export default function App() {
                   />
                   <button
                     type="button"
-                    className="border border-[#2e2e2e] px-2 py-1 text-[11px] text-[#d4d4d4] select-none hover:border-[#ffffff] hover:text-[#ffffff]"
+                    className="rounded-full border border-white/15 px-3 py-1.5 text-xs text-neutral-300 transition-colors select-none hover:border-white/40 hover:text-white"
                     onPointerDown={() => setCompare(true)}
                     onPointerUp={() => setCompare(false)}
                     onPointerLeave={() => setCompare(false)}
                     title="Hold to see the original"
                   >
-                    HOLD: ORIGINAL
+                    Hold to compare
                   </button>
                 </div>
               )}
-              <p className="text-[10px] leading-relaxed text-[#a3a3a3]">
-                tip: hold <span className="text-[#d4d4d4]">[ HOLD: ORIGINAL ]</span> to compare,
-                press <span className="text-[#d4d4d4]">[space]</span> to play/pause.
+              <p className="text-xs leading-relaxed text-neutral-500">
+                Tip: hold <span className="text-neutral-300">Hold to compare</span> to see the
+                original, press <span className="text-neutral-300">space</span> to play / pause.
               </p>
-            </AsciiPanel>
+            </Panel>
 
             {/* export */}
-            <AsciiPanel title="EXPORT">
+            <Panel title="EXPORT">
               <div className="flex flex-wrap gap-2">
-                <TermButton primary disabled={!source || exporting} onClick={exportVideo}>
-                  {exporting ? "[ CANCEL EXPORT ]" : `[ EXPORT VIDEO .${outExt} ]`}
+                <TermButton primary disabled={!source || exporting || source.kind === "video" && !!source.live} onClick={exportVideo}>
+                  {exporting ? "Cancel export" : `Export video .${outExt}`}
                 </TermButton>
                 <TermButton disabled={!source || exporting} onClick={exportPng}>
-                  [ PNG STILL ]
+                  PNG still
                 </TermButton>
-                <TermButton disabled={!source || exporting} onClick={() => exportText("txt")}>
-                  [ .TXT ]
+                <TermButton disabled={!source || exporting || !styleMeta(settings.styleId).textExport} onClick={() => exportText("txt")}>
+                  TXT
                 </TermButton>
-                <TermButton disabled={!source || exporting} onClick={() => exportText("html")}>
-                  [ .HTML ]
+                <TermButton disabled={!source || exporting || !styleMeta(settings.styleId).textExport} onClick={() => exportText("html")}>
+                  HTML
                 </TermButton>
                 <TermButton disabled={exporting} onClick={copySettingsLink}>
-                  {copied ? "[ LINK COPIED ✓ ]" : "[ COPY SETTINGS LINK ]"}
+                  {copied ? "Link copied ✓" : "Copy settings link"}
                 </TermButton>
                 {exporting && (
                   <TermButton
@@ -640,49 +712,97 @@ export default function App() {
                       exportCancelRef.current = true;
                     }}
                   >
-                    [ STOP ]
+                    Stop export
                   </TermButton>
                 )}
               </div>
               {exporting && (
                 <div>
-                  <div className="flex justify-between text-[11px] text-[#d4d4d4]">
-                    <span>&gt; rendering @ {settings.exportFps}fps — keep this tab focused</span>
-                    <span className="text-[#ffffff]">{exportPct}%</span>
+                  <div className="flex justify-between text-xs text-neutral-300">
+                    <span>
+                      Rendering at {settings.exportFps} fps — keep this tab focused
+                    </span>
+                    <span className="font-mono text-white tabular-nums">{exportPct}%</span>
                   </div>
-                  <div className="mt-1 text-[13px] leading-none text-[#ffffff]" aria-hidden>
-                    {"█".repeat(Math.round(exportPct / 6))}
-                    <span className="text-[#2e2e2e]">{"░".repeat(17 - Math.round(exportPct / 6))}</span>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10" aria-hidden>
+                    <div
+                      className="h-full rounded-full bg-white transition-[width] duration-150"
+                      style={{ width: `${exportPct}%` }}
+                    />
                   </div>
                 </div>
               )}
-              <p className="text-[11px] leading-relaxed text-[#a3a3a3]">
+              <p className="text-[11px] leading-relaxed text-neutral-400">
                 {source?.kind === "image"
-                  ? "image source: video export needs a video — PNG/TXT/HTML work great."
-                  : `video export records in real time at ${settings.exportFps} fps (${exportGeo ? `${exportGeo.canvasW}x${exportGeo.canvasH}` : "—"}). Format detected for this browser: ${outExt} (Chrome/Safari can do MP4, Firefox writes WebM).`}
+                  ? "Image source: video export needs a video — PNG works great. TXT/HTML work with Glyphs, Braille and Edge Sketch styles."
+                  : source?.kind === "video" && source.live ? "Live webcam: video export is disabled (streams can't be seeked) — PNG stills work." : `video export records in real time at ${settings.exportFps} fps (${exportGeo ? `${exportGeo.canvasW}x${exportGeo.canvasH}` : "—"}). Format detected for this browser: ${outExt} (Chrome/Safari can do MP4, Firefox writes WebM).`}
               </p>
               {notice && (
-                <p className="border border-[#2e2e2e] bg-black/50 px-3 py-2 text-[11px] text-[#ffffff]">
-                  &gt; {notice}
+                <p className="rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs text-neutral-100">
+                  {notice}
                 </p>
               )}
-            </AsciiPanel>
+            </Panel>
 
-            <div className="border border-[#2e2e2e] bg-[#101010]/90 px-3 py-3 text-[11px] leading-relaxed text-[#a3a3a3]">
-              <span className="text-[#ffffff]">:: how it works :</span> every frame is
-              shrunk to a {settings.cols}-wide grid, each cell's average colour
-              picks a glyph from the density ramp and colours it. Crank{" "}
-              <span className="text-[#d4d4d4]">cols</span> for detail,{" "}
-              <span className="text-[#d4d4d4]">gamma</span> for brightness,{" "}
-              <span className="text-[#d4d4d4]">saturation / hue</span> for colour —
-              it's the same engine as the Python CLI tool in the repo, running
-              entirely on your GPU/CPU. Nothing is uploaded.
+            <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-5 text-sm leading-relaxed text-neutral-400">
+              <p className="mb-1.5 text-xs font-semibold tracking-[0.22em] text-white uppercase">
+                How it works
+              </p>
+              Every frame is shrunk to a {settings.cols}-wide grid — each cell's
+              average colour picks a glyph and colours it. Raise{" "}
+              <span className="text-neutral-200">columns</span> for detail,{" "}
+              <span className="text-neutral-200">gamma</span> for brightness,{" "}
+              <span className="text-neutral-200">saturation / hue</span> for colour.
+              Same engine as the Python CLI in the repo, running entirely on your
+              device — nothing is uploaded.
             </div>
           </div>
 
           {/* ---------------- right: controls ---------------- */}
-          <div className="term-scroll space-y-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:pr-1">
-            <AsciiPanel title="PRESETS">
+          <div
+            className="term-scroll anim-rise min-w-0 space-y-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:pr-1"
+            style={{ animationDelay: "0.12s" }}
+          >
+            <Panel title="Art style">
+              <div className="grid grid-cols-2 gap-1.5">
+                {STYLES.map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    title={st.desc}
+                    onClick={() => patch({ styleId: st.id })}
+                    className={`rounded-2xl border px-3 py-2.5 text-left transition-all ${
+                      settings.styleId === st.id
+                        ? "border-white bg-white text-black shadow-[0_6px_24px_rgba(255,255,255,0.15)]"
+                        : "border-white/10 bg-white/[0.02] text-neutral-200 hover:border-white/40"
+                    }`}
+                  >
+                    <span className="font-mono text-base leading-none">{st.icon}</span>
+                    <span className="mt-1.5 block text-xs font-semibold">{st.name}</span>
+                    <span
+                      className={`mt-0.5 block text-[10px] leading-snug ${
+                        settings.styleId === st.id ? "text-neutral-600" : "text-neutral-500"
+                      }`}
+                    >
+                      {st.desc}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              {styleMeta(settings.styleId).amountLabel && (
+                <Slider
+                  label={styleMeta(settings.styleId).amountLabel as string}
+                  value={settings.styleAmount}
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  format={(v) => v.toFixed(2)}
+                  onChange={(v) => patch({ styleAmount: v })}
+                />
+              )}
+            </Panel>
+
+            <Panel title="PRESETS">
               <div className="grid grid-cols-2 gap-1.5">
                 {PRESETS.map((p) => (
                   <button
@@ -690,69 +810,79 @@ export default function App() {
                     type="button"
                     title={p.hint}
                     onClick={() => patch(p.patch)}
-                    className="border border-[#2e2e2e] px-2 py-2 text-left text-[11px] tracking-wider text-[#d4d4d4] transition-colors hover:border-[#ffffff] hover:text-[#ffffff]"
+                    className="rounded-2xl border border-white/10 bg-white/[0.02] px-3 py-2.5 text-left text-xs font-medium text-neutral-200 transition-all hover:border-white/40 hover:bg-white/[0.06]"
                   >
                     {p.name}
-                    <span className="mt-0.5 block text-[9px] normal-case tracking-normal text-[#a3a3a3]">
+                    <span className="mt-0.5 block text-[10px] font-normal text-neutral-500">
                       {p.hint}
                     </span>
                   </button>
                 ))}
               </div>
-            </AsciiPanel>
+              <TermButton className="w-full" onClick={() => patch(makeRandomPatch())}>
+                Surprise me — random art
+              </TermButton>
+            </Panel>
 
-            <AsciiPanel title="DENSITY + GLYPHS">
+            <Panel title="DENSITY + GLYPHS">
               <Slider
-                label="COLUMNS (detail)"
+                label="Columns (detail)"
                 value={settings.cols}
                 min={40}
                 max={480}
                 step={1}
                 format={(v) => `${Math.round(v)} cols`}
                 onChange={(v) => patch({ cols: Math.round(v) })}
-                hint="240 = clip-like · 320 = pure detail"
+                hint="320 = pure detail"
               />
-              <Segmented
-                label="CHARSET (density ramp)"
-                options={[
-                  { value: "long", label: "LONG $B%8…" },
-                  { value: "classic", label: "CLASSIC .:-=+*#@" },
-                  { value: "letters", label: "LETTERS" },
-                  { value: "blocks", label: "BLOCKS" },
-                  { value: "custom", label: "CUSTOM" },
-                ]}
-                value={settings.charsetId}
-                onChange={(v) => patch({ charsetId: v })}
-              />
-              {settings.charsetId === "custom" && (
+              {settings.styleId === "glyphs" ? (
+                <Segmented
+                  label="Charset — density ramp"
+                  options={[
+                    { value: "long", label: "Long ramp" },
+                    { value: "classic", label: "Classic" },
+                    { value: "letters", label: "Letters" },
+                    { value: "blocks", label: "Blocks" },
+                    { value: "katakana", label: "Katakana" },
+                    { value: "custom", label: "Custom" },
+                  ]}
+                  value={settings.charsetId}
+                  onChange={(v) => patch({ charsetId: v })}
+                />
+              ) : (
+                <p className="text-xs text-neutral-500">
+                  The charset applies to the Glyphs style — other styles draw their own marks.
+                </p>
+              )}
+              {settings.styleId === "glyphs" && settings.charsetId === "custom" && (
                 <input
                   type="text"
                   value={settings.customChars}
                   onChange={(e) => patch({ customChars: e.target.value })}
                   spellCheck={false}
-                  className="w-full border border-[#2e2e2e] bg-black/60 px-2 py-1.5 font-mono text-[12px] text-[#ffffff] outline-none focus:border-[#ffffff]"
+                  className="w-full rounded-xl border border-white/15 bg-black/60 px-3 py-2 font-mono text-xs text-white outline-none focus:border-white/50"
                   aria-label="Custom character ramp, densest first"
                   placeholder="densest → sparsest — paste your ramp here"
                 />
               )}
               <Segmented
-                label="FONT"
-                options={FONT_OPTIONS.map((f) => ({ value: f.value, label: f.label.toUpperCase() }))}
+                label="Font"
+                options={FONT_OPTIONS.map((f) => ({ value: f.value, label: f.label }))}
                 value={settings.fontFamily}
                 onChange={(v) => patch({ fontFamily: v })}
               />
               <Segmented
-                label="GLYPH SIZE"
+                label="Glyph size"
                 options={[
-                  { value: "auto", label: "AUTO (FIT)" },
-                  { value: "manual", label: "MANUAL" },
+                  { value: "auto", label: "Auto" },
+                  { value: "manual", label: "Manual" },
                 ]}
                 value={settings.fontSizeMode}
                 onChange={(v) => patch({ fontSizeMode: v })}
               />
               {settings.fontSizeMode === "manual" && (
                 <Slider
-                  label="FONT SIZE"
+                  label="Font size"
                   value={settings.fontSize}
                   min={8}
                   max={40}
@@ -761,28 +891,28 @@ export default function App() {
                   onChange={(v) => patch({ fontSize: Math.round(v) })}
                 />
               )}
-              <p className="text-[10px] text-[#a3a3a3]">
-                &gt; grid:{" "}
+              <p className="text-xs text-neutral-500">
+                Grid:{" "}
                 <span className="text-[#ffffff]">
                   {previewGeo ? `${previewGeo.cols}×${previewGeo.rows}` : "—"}
                 </span>{" "}
                 · glyph {previewGeo ? `${previewGeo.cellW}×${previewGeo.cellH}px` : "—"}
               </p>
-            </AsciiPanel>
+            </Panel>
 
-            <AsciiPanel title="COLOUR">
+            <Panel title="COLOUR">
               <Segmented
-                label="COLOUR MODE"
+                label="Colour mode"
                 options={[
-                  { value: "truecolor", label: "TRUECOLOR" },
-                  { value: "mono", label: "MONOCHROME" },
+                  { value: "truecolor", label: "Truecolour" },
+                  { value: "mono", label: "Monochrome" },
                 ]}
                 value={settings.colorMode}
                 onChange={(v) => patch({ colorMode: v })}
               />
               {settings.colorMode === "mono" && (
-                <label className="flex items-center justify-between text-[11px] tracking-[0.15em] text-[#d4d4d4]">
-                  <span>&gt; MONO COLOUR</span>
+                <label className="flex items-center justify-between text-[11px] tracking-[0.15em] text-neutral-300">
+                  <span>Mono colour</span>
                   <span className="flex items-center gap-2">
                     <span className="tabular-nums text-[#ffffff]">{settings.monoColor}</span>
                     <input
@@ -795,59 +925,124 @@ export default function App() {
                   </span>
                 </label>
               )}
-              <Slider label="GAMMA" value={settings.gamma} min={0.3} max={1.5} step={0.01} format={(v) => v.toFixed(2)} onChange={(v) => patch({ gamma: v })} hint="1.0 = exact colour" />
-              <Slider label="SATURATION" value={settings.saturation} min={0} max={2.5} step={0.01} format={(v) => v.toFixed(2)} onChange={(v) => patch({ saturation: v })} hint="0 = grey · 1 = true" />
-              <Slider label="BRIGHTNESS" value={settings.brightness} min={0.4} max={1.8} step={0.01} format={(v) => v.toFixed(2)} onChange={(v) => patch({ brightness: v })} />
-              <Slider label="CONTRAST" value={settings.contrast} min={0.5} max={1.8} step={0.01} format={(v) => v.toFixed(2)} onChange={(v) => patch({ contrast: v })} />
-              <Slider label="HUE ROTATE" value={settings.hueRotate} min={-180} max={180} step={1} format={(v) => `${Math.round(v)}°`} onChange={(v) => patch({ hueRotate: Math.round(v) })} />
-              <Slider label="BG DIM" value={settings.bgDim} min={0} max={0.6} step={0.01} format={(v) => v.toFixed(2)} onChange={(v) => patch({ bgDim: v })} hint="0 = pure black bg" />
-              <Toggle label="INVERT GLYPHS" checked={settings.invert} onChange={(v) => patch({ invert: v })} />
-            </AsciiPanel>
-
-            <AsciiPanel title="OUTPUT">
+              {palette.length > 0 && (
+                <div>
+                  <div className="mb-2 text-xs font-medium text-neutral-300">
+                    Palette from your source{" "}
+                    <span className="font-normal text-neutral-500">— tap to use as mono colour</span>
+                  </div>
+                  <div className="flex gap-1.5">
+                    {palette.map((hex) => (
+                      <button
+                        key={hex}
+                        type="button"
+                        title={hex}
+                        onClick={() => patch({ colorMode: "mono", monoColor: hex })}
+                        className="h-9 flex-1 rounded-xl border border-white/20 transition-transform hover:scale-105"
+                        style={{ background: hex }}
+                        aria-label={`Use ${hex} as monochrome colour`}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+              <Slider label="Gamma" value={settings.gamma} min={0.3} max={1.5} step={0.01} format={(v) => v.toFixed(2)} onChange={(v) => patch({ gamma: v })} hint="1.0 = exact colour" />
+              <Slider label="Saturation" value={settings.saturation} min={0} max={2.5} step={0.01} format={(v) => v.toFixed(2)} onChange={(v) => patch({ saturation: v })} hint="0 = grey · 1 = true" />
+              <Slider label="Brightness" value={settings.brightness} min={0.4} max={1.8} step={0.01} format={(v) => v.toFixed(2)} onChange={(v) => patch({ brightness: v })} />
+              <Slider label="Contrast" value={settings.contrast} min={0.5} max={1.8} step={0.01} format={(v) => v.toFixed(2)} onChange={(v) => patch({ contrast: v })} />
+              <Slider label="Hue rotate" value={settings.hueRotate} min={-180} max={180} step={1} format={(v) => `${Math.round(v)}°`} onChange={(v) => patch({ hueRotate: Math.round(v) })} />
+              <Slider label="Posterize" value={settings.posterize} min={0} max={8} step={1} format={(v) => (v === 0 ? "off" : `${Math.round(v)} levels`)} onChange={(v) => patch({ posterize: Math.round(v) })} hint="fewer levels = more graphic" />
+              <Slider label="Glitch" value={settings.glitch} min={0} max={1} step={0.01} format={(v) => v.toFixed(2)} onChange={(v) => patch({ glitch: v })} hint="slice displacement" />
               <Segmented
-                label="RESOLUTION / ASPECT"
+                label="Background"
+                options={[
+                  { value: "dim", label: "Dimmed source" },
+                  { value: "black", label: "Black" },
+                  { value: "custom", label: "Custom" },
+                ]}
+                value={settings.bgMode}
+                onChange={(v) => patch({ bgMode: v })}
+              />
+              {settings.bgMode === "dim" && (
+                <Slider label="Background dim" value={settings.bgDim} min={0} max={0.6} step={0.01} format={(v) => v.toFixed(2)} onChange={(v) => patch({ bgDim: v })} hint="0 = pure black bg" />
+              )}
+              {settings.bgMode === "custom" && (
+                <label className="flex items-center justify-between text-xs text-neutral-300">
+                  <span className="font-medium">Background colour</span>
+                  <span className="flex items-center gap-2">
+                    <span className="font-mono text-[11px] text-neutral-400 tabular-nums">{settings.bgColor}</span>
+                    <input
+                      type="color"
+                      className="term-color"
+                      value={settings.bgColor}
+                      onChange={(e) => patch({ bgColor: e.target.value })}
+                      aria-label="Background colour"
+                    />
+                  </span>
+                </label>
+              )}
+              <Toggle label="Invert glyphs" checked={settings.invert} onChange={(v) => patch({ invert: v })} />
+            </Panel>
+
+            <Panel title="OUTPUT">
+              <Segmented
+                label="Resolution / aspect"
                 options={RESOLUTIONS.map((r) => ({ value: r.value, label: r.label }))}
                 value={settings.resolution}
                 onChange={(v) => patch({ resolution: v })}
               />
               <Segmented
-                label="EXPORT FPS"
+                label="Export FPS"
                 options={[
-                  { value: "12", label: "12 FPS" },
-                  { value: "24", label: "24 FPS" },
-                  { value: "30", label: "30 FPS" },
+                  { value: "12", label: "12 fps" },
+                  { value: "24", label: "24 fps" },
+                  { value: "30", label: "30 fps" },
                 ]}
                 value={String(settings.exportFps)}
                 onChange={(v) => patch({ exportFps: parseInt(v, 10) })}
               />
-              <p className="text-[10px] leading-relaxed text-[#a3a3a3]">
-                &gt; export canvas:{" "}
+              <p className="text-[10px] leading-relaxed text-neutral-400">
+                Export canvas:{" "}
                 <span className="text-[#ffffff]">
                   {exportGeo ? `${exportGeo.canvasW}×${exportGeo.canvasH}` : "—"}
                 </span>{" "}
-                · ramp: <span className="text-[#d4d4d4]">{rampFor(settings).slice(0, 18)}…</span>
+                · ramp: <span className="text-neutral-300">{rampFor(settings).slice(0, 18)}…</span>
                 <br />
-                &gt; resolution centre-crops the source (cover), like a wallpaper.
+                Resolution centre-crops the source (cover), like a wallpaper.
               </p>
-            </AsciiPanel>
+            </Panel>
           </div>
         </main>
 
-        <footer className="mt-10 border-t border-[#2e2e2e] pt-4 text-center text-[11px] leading-relaxed text-[#a3a3a3]">
-          <p aria-hidden className="text-[#2e2e2e]">
-            +----------------------------------------------------------------------------------------------+
-          </p>
-          <p className="mt-2">
-            <span className="text-[#ffffff]">$</span> ascii_wallpaper_studio :: built with canvas + coffee ·
-            files stay on your device · python CLI lives in the repo root
-          </p>
+        <footer className="mt-12 border-t border-white/10 pt-6 text-center text-xs leading-relaxed text-neutral-500">
           <p>
+            <span className="font-medium text-neutral-300">ASCII Studio</span> — runs entirely on
+            your device. Files never leave this tab.
+          </p>
+          <p className="mt-1 font-mono text-[11px] tracking-wide">
             who needs 4k when you can have ascii
-            <span className="cursor-blink ml-1 inline-block h-3 w-1.5 translate-y-0.5 bg-[#ffffff]" />
           </p>
         </footer>
       </div>
+
+      {/* sticky quick-export bar on small screens */}
+      {source && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-black/85 backdrop-blur-md lg:hidden">
+          <div className="flex items-center gap-2 px-4 py-3">
+            <TermButton
+              primary
+              className="flex-1"
+              disabled={exporting || (source.kind === "video" && !!source.live)}
+              onClick={exportVideo}
+            >
+              {exporting ? `Exporting ${exportPct}%` : `Export video .${outExt}`}
+            </TermButton>
+            <TermButton disabled={exporting} onClick={exportPng}>
+              PNG
+            </TermButton>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

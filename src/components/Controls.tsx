@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
-/** ASCII-framed panel:  .-[ TITLE ]--------.  with box-drawing corners. */
-export function AsciiPanel({
+/** Clean rounded card with a small caps section title. */
+export function Panel({
   title,
   children,
   className = "",
@@ -12,21 +12,13 @@ export function AsciiPanel({
 }) {
   return (
     <section
-      className={`border border-[#2e2e2e] bg-[#101010]/90 backdrop-blur-sm ${className}`}
+      className={`rounded-3xl border border-white/10 bg-gradient-to-b from-white/[0.045] to-white/[0.015] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_18px_50px_rgba(0,0,0,0.35)] transition-colors hover:border-white/20 ${className}`}
     >
-      <header className="flex items-center gap-2 border-b border-[#2e2e2e] px-3 py-2 text-[11px] tracking-[0.2em] text-[#ffffff]">
-        <span aria-hidden className="text-[#a3a3a3]">
-          .-
-        </span>
-        <span>[ {title} ]</span>
-        <span aria-hidden className="flex-1 overflow-hidden whitespace-nowrap text-[#2e2e2e]">
-          --------------------------------------------------
-        </span>
-        <span aria-hidden className="text-[#a3a3a3]">
-          -.
-        </span>
-      </header>
-      <div className="space-y-4 px-3 py-3">{children}</div>
+      <h3 className="mb-4 flex items-center gap-2.5 text-[11px] font-semibold tracking-[0.22em] text-neutral-400 uppercase">
+        <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.8)]" />
+        {title}
+      </h3>
+      <div className="space-y-4">{children}</div>
     </section>
   );
 }
@@ -51,18 +43,20 @@ export function Slider({
   hint?: string;
 }) {
   const shown = format ? format(value) : String(value);
+  const pct = ((value - min) / (max - min)) * 100;
   return (
     <label className="block select-none">
-      <span className="flex items-baseline justify-between text-[11px] tracking-[0.15em]">
-        <span className="text-[#d4d4d4]">
-          &gt; {label}
-          {hint && <span className="ml-2 normal-case tracking-normal text-[#a3a3a3]">{hint}</span>}
+      <span className="flex items-baseline justify-between gap-3 text-xs">
+        <span className="font-medium text-neutral-300">
+          {label}
+          {hint && <span className="ml-2 font-normal text-neutral-500">{hint}</span>}
         </span>
-        <span className="text-[#ffffff] tabular-nums">{shown}</span>
+        <span className="font-mono text-xs text-white tabular-nums">{shown}</span>
       </span>
       <input
         type="range"
-        className="term-range mt-1"
+        className="term-range mt-1.5"
+        style={{ "--p": `${pct}%` } as CSSProperties}
         min={min}
         max={max}
         step={step}
@@ -89,17 +83,19 @@ export function Toggle({
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className="flex w-full items-center justify-between text-[11px] tracking-[0.15em]"
+      className="flex w-full items-center justify-between text-xs"
     >
-      <span className="text-[#d4d4d4]">&gt; {label}</span>
+      <span className="font-medium text-neutral-300">{label}</span>
       <span
-        className={`border px-2 py-0.5 tabular-nums ${
-          checked
-            ? "border-[#ffffff] bg-[#ffffff]/15 text-[#ffffff]"
-            : "border-[#2e2e2e] text-[#a3a3a3]"
+        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+          checked ? "bg-white" : "bg-white/15"
         }`}
       >
-        {checked ? "[ON ]" : "[OFF]"}
+        <span
+          className={`absolute top-0.5 h-5 w-5 rounded-full transition-all ${
+            checked ? "left-[22px] bg-black" : "left-0.5 bg-neutral-400"
+          }`}
+        />
       </span>
     </button>
   );
@@ -111,24 +107,26 @@ export function Segmented<T extends string>({
   value,
   onChange,
 }: {
-  label: string;
+  label?: string;
   options: { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
 }) {
   return (
     <div>
-      <div className="mb-1.5 text-[11px] tracking-[0.15em] text-[#d4d4d4]">&gt; {label}</div>
-      <div className="flex flex-wrap gap-1">
+      {label && (
+        <div className="mb-2 text-xs font-medium text-neutral-300">{label}</div>
+      )}
+      <div className="flex flex-wrap gap-1 rounded-2xl bg-white/5 p-1">
         {options.map((o) => (
           <button
             key={o.value}
             type="button"
             onClick={() => onChange(o.value)}
-            className={`border px-2 py-1 text-[11px] tracking-wider transition-colors ${
+            className={`rounded-full px-3 py-1.5 text-xs transition-all ${
               value === o.value
-                ? "border-[#ffffff] bg-[#ffffff] text-black shadow-[0_0_12px_rgba(255,255,255,0.45)]"
-                : "border-[#2e2e2e] text-[#d4d4d4] hover:border-[#ffffff]/60 hover:text-[#ffffff]"
+                ? "bg-white font-semibold text-black shadow"
+                : "text-neutral-400 hover:text-white"
             }`}
           >
             {o.label}
@@ -157,10 +155,10 @@ export function TermButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`border px-3 py-2 text-[11px] font-semibold tracking-[0.18em] transition-all disabled:cursor-not-allowed disabled:opacity-40 ${
+      className={`rounded-full px-4 py-2 text-xs font-semibold tracking-wide transition-all disabled:cursor-not-allowed disabled:opacity-40 ${
         primary
-          ? "border-[#ffffff] bg-[#ffffff] text-black hover:bg-[#e5e5e5] hover:shadow-[0_0_18px_rgba(255,255,255,0.5)]"
-          : "border-[#2e2e2e] bg-transparent text-[#f5f5f5] hover:border-[#ffffff] hover:text-[#ffffff]"
+          ? "bg-white text-black shadow-[0_4px_20px_rgba(255,255,255,0.15)] hover:bg-neutral-200"
+          : "border border-white/15 bg-white/[0.03] text-neutral-200 hover:border-white/40 hover:text-white"
       } ${className}`}
     >
       {children}
