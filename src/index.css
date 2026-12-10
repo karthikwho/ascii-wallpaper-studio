@@ -1,0 +1,119 @@
+@import "tailwindcss";
+
+@theme {
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --color-term-bg: #0a0908;
+  --color-term-panel: #12100e;
+  --color-term-line: #3a2f22;
+  --color-term-amber: #ffb000;
+  --color-term-dim: #8a7a5f;
+}
+
+html {
+  background: #0a0908;
+}
+
+body {
+  font-family: var(--font-mono);
+  background:
+    radial-gradient(1200px 600px at 70% -10%, rgba(255, 90, 0, 0.09), transparent 60%),
+    radial-gradient(900px 500px at 0% 110%, rgba(255, 176, 0, 0.05), transparent 55%),
+    #0a0908;
+  color: #e8ddc9;
+}
+
+/* CRT scanlines over the preview only */
+.scanlines::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0px,
+    rgba(0, 0, 0, 0) 2px,
+    rgba(0, 0, 0, 0.14) 3px,
+    rgba(0, 0, 0, 0.14) 4px
+  );
+}
+
+@keyframes blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+.cursor-blink {
+  animation: blink 1.1s steps(1) infinite;
+}
+
+/* range sliders — terminal style */
+input[type="range"].term-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 18px;
+  background: transparent;
+  cursor: pointer;
+  width: 100%;
+}
+input[type="range"].term-range::-webkit-slider-runnable-track {
+  height: 4px;
+  background: #3a2f22;
+  border-radius: 2px;
+}
+input[type="range"].term-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  background: #0a0908;
+  border: 2px solid #ffb000;
+  border-radius: 0;
+  box-shadow: 0 0 8px rgba(255, 176, 0, 0.55);
+}
+input[type="range"].term-range::-moz-range-track {
+  height: 4px;
+  background: #3a2f22;
+  border-radius: 2px;
+}
+input[type="range"].term-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  background: #0a0908;
+  border: 2px solid #ffb000;
+  border-radius: 0;
+  box-shadow: 0 0 8px rgba(255, 176, 0, 0.55);
+}
+
+input[type="color"].term-color {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 44px;
+  height: 28px;
+  background: transparent;
+  border: 1px solid #3a2f22;
+  padding: 2px;
+  cursor: pointer;
+}
+input[type="color"].term-color::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+input[type="color"].term-color::-webkit-color-swatch {
+  border: none;
+}
+
+/* thin scrollbars for the control panel */
+.term-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+.term-scroll::-webkit-scrollbar-thumb {
+  background: #3a2f22;
+}
+.term-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::selection {
+  background: #ffb000;
+  color: #0a0908;
+}
