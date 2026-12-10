@@ -49,7 +49,7 @@ export const DEFAULT_SETTINGS: AsciiSettings = {
   bgDim: 0.12,
   invert: false,
   colorMode: "truecolor",
-  monoColor: "#ffb000",
+  monoColor: "#ffffff",
   fontFamily: "'JetBrains Mono', monospace",
   fontSizeMode: "auto",
   fontSize: 16,

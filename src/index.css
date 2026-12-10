@@ -3,24 +3,24 @@
 @theme {
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-display: "Space Grotesk", system-ui, sans-serif;
-  --color-term-bg: #0a0908;
-  --color-term-panel: #12100e;
-  --color-term-line: #3a2f22;
-  --color-term-amber: #ffb000;
-  --color-term-dim: #8a7a5f;
+  --color-term-bg: #000000;
+  --color-term-panel: #101010;
+  --color-term-line: #2e2e2e;
+  --color-term-amber: #ffffff;
+  --color-term-dim: #a3a3a3;
 }
 
 html {
-  background: #0a0908;
+  background: #000000;
 }
 
 body {
   font-family: var(--font-mono);
   background:
-    radial-gradient(1200px 600px at 70% -10%, rgba(255, 90, 0, 0.09), transparent 60%),
-    radial-gradient(900px 500px at 0% 110%, rgba(255, 176, 0, 0.05), transparent 55%),
-    #0a0908;
-  color: #e8ddc9;
+    radial-gradient(1200px 600px at 70% -10%, rgba(255,255,255, 0.09), transparent 60%),
+    radial-gradient(900px 500px at 0% 110%, rgba(255,255,255, 0.05), transparent 55%),
+    #000000;
+  color: #f5f5f5;
 }
 
 /* CRT scanlines over the preview only */
@@ -57,7 +57,7 @@ input[type="range"].term-range {
 }
 input[type="range"].term-range::-webkit-slider-runnable-track {
   height: 4px;
-  background: #3a2f22;
+  background: #2e2e2e;
   border-radius: 2px;
 }
 input[type="range"].term-range::-webkit-slider-thumb {
@@ -66,23 +66,23 @@ input[type="range"].term-range::-webkit-slider-thumb {
   width: 14px;
   height: 14px;
   margin-top: -5px;
-  background: #0a0908;
-  border: 2px solid #ffb000;
+  background: #000000;
+  border: 2px solid #ffffff;
   border-radius: 0;
-  box-shadow: 0 0 8px rgba(255, 176, 0, 0.55);
+  box-shadow: 0 0 8px rgba(255,255,255, 0.55);
 }
 input[type="range"].term-range::-moz-range-track {
   height: 4px;
-  background: #3a2f22;
+  background: #2e2e2e;
   border-radius: 2px;
 }
 input[type="range"].term-range::-moz-range-thumb {
   width: 12px;
   height: 12px;
-  background: #0a0908;
-  border: 2px solid #ffb000;
+  background: #000000;
+  border: 2px solid #ffffff;
   border-radius: 0;
-  box-shadow: 0 0 8px rgba(255, 176, 0, 0.55);
+  box-shadow: 0 0 8px rgba(255,255,255, 0.55);
 }
 
 input[type="color"].term-color {
@@ -91,7 +91,7 @@ input[type="color"].term-color {
   width: 44px;
   height: 28px;
   background: transparent;
-  border: 1px solid #3a2f22;
+  border: 1px solid #2e2e2e;
   padding: 2px;
   cursor: pointer;
 }
@@ -107,13 +107,13 @@ input[type="color"].term-color::-webkit-color-swatch {
   width: 8px;
 }
 .term-scroll::-webkit-scrollbar-thumb {
-  background: #3a2f22;
+  background: #2e2e2e;
 }
 .term-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
 
 ::selection {
-  background: #ffb000;
-  color: #0a0908;
+  background: #ffffff;
+  color: #000000;
 }

@@ -432,7 +432,7 @@ export default function App() {
       {/* ASCII-pattern page background */}
       <pre
         aria-hidden
-        className="pointer-events-none fixed inset-0 -z-10 overflow-hidden whitespace-pre text-[11px] leading-[1.15] text-[#ff9a3c] opacity-[0.055] select-none"
+        className="pointer-events-none fixed inset-0 -z-10 overflow-hidden whitespace-pre text-[11px] leading-[1.15] text-[#ffffff] opacity-[0.055] select-none"
       >
         {bgPattern}
       </pre>
@@ -443,16 +443,16 @@ export default function App() {
           <div>
             <pre
               aria-hidden
-              className="overflow-x-auto text-[9px] leading-[1.1] text-[#ffb000] drop-shadow-[0_0_12px_rgba(255,176,0,0.35)] sm:text-[11px]"
+              className="overflow-x-auto text-[9px] leading-[1.1] text-[#ffffff] drop-shadow-[0_0_12px_rgba(255,255,255,0.35)] sm:text-[11px]"
             >
               {BANNER}
             </pre>
-            <p className="mt-2 text-sm text-[#e8ddc9]">
+            <p className="mt-2 text-sm text-[#f5f5f5]">
               who needs 4k when you can have{" "}
-              <span className="text-[#ffb000]">ascii</span>
-              <span className="cursor-blink ml-1 inline-block h-4 w-2 translate-y-0.5 bg-[#ffb000]" />
+              <span className="text-[#ffffff]">ascii</span>
+              <span className="cursor-blink ml-1 inline-block h-4 w-2 translate-y-0.5 bg-[#ffffff]" />
             </p>
-            <p className="mt-1 max-w-xl text-[12px] leading-relaxed text-[#8a7a5f]">
+            <p className="mt-1 max-w-xl text-[12px] leading-relaxed text-[#a3a3a3]">
               Drop a video or image, tune density + colours until it looks
               *chef's kiss*, then export a live-wallpaper-ready ASCII video.
               100% in-browser — your files never leave this tab.
@@ -460,7 +460,7 @@ export default function App() {
           </div>
           <pre
             aria-hidden
-            className="hidden text-[11px] leading-[1.35] text-[#8a7a5f] lg:block"
+            className="hidden text-[11px] leading-[1.35] text-[#a3a3a3] lg:block"
           >
             {statusBox}
           </pre>
@@ -472,7 +472,7 @@ export default function App() {
             <AsciiPanel title="PREVIEW">
               <div
                 className={`scanlines relative overflow-hidden border bg-black ${
-                  dragOver ? "border-[#ffb000]" : "border-[#3a2f22]"
+                  dragOver ? "border-[#ffffff]" : "border-[#2e2e2e]"
                 }`}
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -489,7 +489,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="flex aspect-video w-full flex-col items-center justify-center gap-3 text-center text-[#8a7a5f] transition-colors hover:text-[#ffb000]"
+                    className="flex aspect-video w-full flex-col items-center justify-center gap-3 text-center text-[#a3a3a3] transition-colors hover:text-[#ffffff]"
                   >
                     <span className="text-4xl" aria-hidden>
                       ▼ ▼ ▼
@@ -516,7 +516,7 @@ export default function App() {
                       />
                     )}
                     {dragOver && (
-                      <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/70 text-lg tracking-[0.3em] text-[#ffb000]">
+                      <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/70 text-lg tracking-[0.3em] text-[#ffffff]">
                         [ RELEASE TO LOAD ]
                       </div>
                     )}
@@ -545,7 +545,7 @@ export default function App() {
                     e.target.value = "";
                   }}
                 />
-                <span className="min-w-0 flex-1 truncate text-[11px] text-[#8a7a5f]">
+                <span className="min-w-0 flex-1 truncate text-[11px] text-[#a3a3a3]">
                   {source
                     ? `src: ${source.name} · ${source.w}x${source.h}${source.kind === "video" ? ` · ${fmtTime(source.duration)}` : ""}`
                     : "src: <none — load something>"}
@@ -554,12 +554,12 @@ export default function App() {
 
               {/* transport */}
               {source?.kind === "video" && (
-                <div className="flex flex-wrap items-center gap-3 border border-[#3a2f22] bg-black/40 px-3 py-2">
+                <div className="flex flex-wrap items-center gap-3 border border-[#2e2e2e] bg-black/40 px-3 py-2">
                   <button
                     type="button"
                     onClick={togglePlay}
                     disabled={exporting}
-                    className="w-10 border border-[#ffb000] bg-[#ffb000]/10 py-1 text-[#ffb000] hover:bg-[#ffb000] hover:text-black disabled:opacity-40"
+                    className="w-10 border border-[#ffffff] bg-[#ffffff]/10 py-1 text-[#ffffff] hover:bg-[#ffffff] hover:text-black disabled:opacity-40"
                     aria-label={playing ? "Pause" : "Play"}
                   >
                     {exporting ? "●●" : playing ? "❚❚" : "▶"}
@@ -578,13 +578,13 @@ export default function App() {
                     }}
                     aria-label="Seek"
                   />
-                  <span className="text-[11px] tabular-nums text-[#cbb98f]">
+                  <span className="text-[11px] tabular-nums text-[#d4d4d4]">
                     {fmtTime(time)} / {fmtTime(source.duration)}
                   </span>
                   <button
                     type="button"
                     onClick={() => setLoop(!loop)}
-                    className={`border px-2 py-1 text-[11px] ${loop ? "border-[#ffb000] text-[#ffb000]" : "border-[#3a2f22] text-[#8a7a5f]"}`}
+                    className={`border px-2 py-1 text-[11px] ${loop ? "border-[#ffffff] text-[#ffffff]" : "border-[#2e2e2e] text-[#a3a3a3]"}`}
                   >
                     LOOP {loop ? "ON" : "OFF"}
                   </button>
@@ -600,7 +600,7 @@ export default function App() {
                   />
                   <button
                     type="button"
-                    className="border border-[#3a2f22] px-2 py-1 text-[11px] text-[#cbb98f] select-none hover:border-[#ffb000] hover:text-[#ffb000]"
+                    className="border border-[#2e2e2e] px-2 py-1 text-[11px] text-[#d4d4d4] select-none hover:border-[#ffffff] hover:text-[#ffffff]"
                     onPointerDown={() => setCompare(true)}
                     onPointerUp={() => setCompare(false)}
                     onPointerLeave={() => setCompare(false)}
@@ -610,9 +610,9 @@ export default function App() {
                   </button>
                 </div>
               )}
-              <p className="text-[10px] leading-relaxed text-[#8a7a5f]">
-                tip: hold <span className="text-[#cbb98f]">[ HOLD: ORIGINAL ]</span> to compare,
-                press <span className="text-[#cbb98f]">[space]</span> to play/pause.
+              <p className="text-[10px] leading-relaxed text-[#a3a3a3]">
+                tip: hold <span className="text-[#d4d4d4]">[ HOLD: ORIGINAL ]</span> to compare,
+                press <span className="text-[#d4d4d4]">[space]</span> to play/pause.
               </p>
             </AsciiPanel>
 
@@ -646,35 +646,35 @@ export default function App() {
               </div>
               {exporting && (
                 <div>
-                  <div className="flex justify-between text-[11px] text-[#cbb98f]">
+                  <div className="flex justify-between text-[11px] text-[#d4d4d4]">
                     <span>&gt; rendering @ {settings.exportFps}fps — keep this tab focused</span>
-                    <span className="text-[#ffb000]">{exportPct}%</span>
+                    <span className="text-[#ffffff]">{exportPct}%</span>
                   </div>
-                  <div className="mt-1 text-[13px] leading-none text-[#ffb000]" aria-hidden>
+                  <div className="mt-1 text-[13px] leading-none text-[#ffffff]" aria-hidden>
                     {"█".repeat(Math.round(exportPct / 6))}
-                    <span className="text-[#3a2f22]">{"░".repeat(17 - Math.round(exportPct / 6))}</span>
+                    <span className="text-[#2e2e2e]">{"░".repeat(17 - Math.round(exportPct / 6))}</span>
                   </div>
                 </div>
               )}
-              <p className="text-[11px] leading-relaxed text-[#8a7a5f]">
+              <p className="text-[11px] leading-relaxed text-[#a3a3a3]">
                 {source?.kind === "image"
                   ? "image source: video export needs a video — PNG/TXT/HTML work great."
                   : `video export records in real time at ${settings.exportFps} fps (${exportGeo ? `${exportGeo.canvasW}x${exportGeo.canvasH}` : "—"}). Format detected for this browser: ${outExt} (Chrome/Safari can do MP4, Firefox writes WebM).`}
               </p>
               {notice && (
-                <p className="border border-[#3a2f22] bg-black/50 px-3 py-2 text-[11px] text-[#ffb000]">
+                <p className="border border-[#2e2e2e] bg-black/50 px-3 py-2 text-[11px] text-[#ffffff]">
                   &gt; {notice}
                 </p>
               )}
             </AsciiPanel>
 
-            <div className="border border-[#3a2f22] bg-[#12100e]/90 px-3 py-3 text-[11px] leading-relaxed text-[#8a7a5f]">
-              <span className="text-[#ffb000]">:: how it works :</span> every frame is
+            <div className="border border-[#2e2e2e] bg-[#101010]/90 px-3 py-3 text-[11px] leading-relaxed text-[#a3a3a3]">
+              <span className="text-[#ffffff]">:: how it works :</span> every frame is
               shrunk to a {settings.cols}-wide grid, each cell's average colour
               picks a glyph from the density ramp and colours it. Crank{" "}
-              <span className="text-[#cbb98f]">cols</span> for detail,{" "}
-              <span className="text-[#cbb98f]">gamma</span> for brightness,{" "}
-              <span className="text-[#cbb98f]">saturation / hue</span> for colour —
+              <span className="text-[#d4d4d4]">cols</span> for detail,{" "}
+              <span className="text-[#d4d4d4]">gamma</span> for brightness,{" "}
+              <span className="text-[#d4d4d4]">saturation / hue</span> for colour —
               it's the same engine as the Python CLI tool in the repo, running
               entirely on your GPU/CPU. Nothing is uploaded.
             </div>
@@ -690,10 +690,10 @@ export default function App() {
                     type="button"
                     title={p.hint}
                     onClick={() => patch(p.patch)}
-                    className="border border-[#3a2f22] px-2 py-2 text-left text-[11px] tracking-wider text-[#cbb98f] transition-colors hover:border-[#ffb000] hover:text-[#ffb000]"
+                    className="border border-[#2e2e2e] px-2 py-2 text-left text-[11px] tracking-wider text-[#d4d4d4] transition-colors hover:border-[#ffffff] hover:text-[#ffffff]"
                   >
                     {p.name}
-                    <span className="mt-0.5 block text-[9px] normal-case tracking-normal text-[#8a7a5f]">
+                    <span className="mt-0.5 block text-[9px] normal-case tracking-normal text-[#a3a3a3]">
                       {p.hint}
                     </span>
                   </button>
@@ -730,7 +730,7 @@ export default function App() {
                   value={settings.customChars}
                   onChange={(e) => patch({ customChars: e.target.value })}
                   spellCheck={false}
-                  className="w-full border border-[#3a2f22] bg-black/60 px-2 py-1.5 font-mono text-[12px] text-[#ffb000] outline-none focus:border-[#ffb000]"
+                  className="w-full border border-[#2e2e2e] bg-black/60 px-2 py-1.5 font-mono text-[12px] text-[#ffffff] outline-none focus:border-[#ffffff]"
                   aria-label="Custom character ramp, densest first"
                   placeholder="densest → sparsest — paste your ramp here"
                 />
@@ -761,9 +761,9 @@ export default function App() {
                   onChange={(v) => patch({ fontSize: Math.round(v) })}
                 />
               )}
-              <p className="text-[10px] text-[#8a7a5f]">
+              <p className="text-[10px] text-[#a3a3a3]">
                 &gt; grid:{" "}
-                <span className="text-[#ffb000]">
+                <span className="text-[#ffffff]">
                   {previewGeo ? `${previewGeo.cols}×${previewGeo.rows}` : "—"}
                 </span>{" "}
                 · glyph {previewGeo ? `${previewGeo.cellW}×${previewGeo.cellH}px` : "—"}
@@ -781,10 +781,10 @@ export default function App() {
                 onChange={(v) => patch({ colorMode: v })}
               />
               {settings.colorMode === "mono" && (
-                <label className="flex items-center justify-between text-[11px] tracking-[0.15em] text-[#cbb98f]">
+                <label className="flex items-center justify-between text-[11px] tracking-[0.15em] text-[#d4d4d4]">
                   <span>&gt; MONO COLOUR</span>
                   <span className="flex items-center gap-2">
-                    <span className="tabular-nums text-[#ffb000]">{settings.monoColor}</span>
+                    <span className="tabular-nums text-[#ffffff]">{settings.monoColor}</span>
                     <input
                       type="color"
                       className="term-color"
@@ -821,12 +821,12 @@ export default function App() {
                 value={String(settings.exportFps)}
                 onChange={(v) => patch({ exportFps: parseInt(v, 10) })}
               />
-              <p className="text-[10px] leading-relaxed text-[#8a7a5f]">
+              <p className="text-[10px] leading-relaxed text-[#a3a3a3]">
                 &gt; export canvas:{" "}
-                <span className="text-[#ffb000]">
+                <span className="text-[#ffffff]">
                   {exportGeo ? `${exportGeo.canvasW}×${exportGeo.canvasH}` : "—"}
                 </span>{" "}
-                · ramp: <span className="text-[#cbb98f]">{rampFor(settings).slice(0, 18)}…</span>
+                · ramp: <span className="text-[#d4d4d4]">{rampFor(settings).slice(0, 18)}…</span>
                 <br />
                 &gt; resolution centre-crops the source (cover), like a wallpaper.
               </p>
@@ -834,17 +834,17 @@ export default function App() {
           </div>
         </main>
 
-        <footer className="mt-10 border-t border-[#3a2f22] pt-4 text-center text-[11px] leading-relaxed text-[#8a7a5f]">
-          <p aria-hidden className="text-[#3a2f22]">
+        <footer className="mt-10 border-t border-[#2e2e2e] pt-4 text-center text-[11px] leading-relaxed text-[#a3a3a3]">
+          <p aria-hidden className="text-[#2e2e2e]">
             +----------------------------------------------------------------------------------------------+
           </p>
           <p className="mt-2">
-            <span className="text-[#ffb000]">$</span> ascii_wallpaper_studio :: built with canvas + coffee ·
+            <span className="text-[#ffffff]">$</span> ascii_wallpaper_studio :: built with canvas + coffee ·
             files stay on your device · python CLI lives in the repo root
           </p>
           <p>
             who needs 4k when you can have ascii
-            <span className="cursor-blink ml-1 inline-block h-3 w-1.5 translate-y-0.5 bg-[#ffb000]" />
+            <span className="cursor-blink ml-1 inline-block h-3 w-1.5 translate-y-0.5 bg-[#ffffff]" />
           </p>
         </footer>
       </div>

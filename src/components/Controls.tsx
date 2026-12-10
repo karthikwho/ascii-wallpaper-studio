@@ -12,17 +12,17 @@ export function AsciiPanel({
 }) {
   return (
     <section
-      className={`border border-[#3a2f22] bg-[#12100e]/90 backdrop-blur-sm ${className}`}
+      className={`border border-[#2e2e2e] bg-[#101010]/90 backdrop-blur-sm ${className}`}
     >
-      <header className="flex items-center gap-2 border-b border-[#3a2f22] px-3 py-2 text-[11px] tracking-[0.2em] text-[#ffb000]">
-        <span aria-hidden className="text-[#8a7a5f]">
+      <header className="flex items-center gap-2 border-b border-[#2e2e2e] px-3 py-2 text-[11px] tracking-[0.2em] text-[#ffffff]">
+        <span aria-hidden className="text-[#a3a3a3]">
           .-
         </span>
         <span>[ {title} ]</span>
-        <span aria-hidden className="flex-1 overflow-hidden whitespace-nowrap text-[#3a2f22]">
+        <span aria-hidden className="flex-1 overflow-hidden whitespace-nowrap text-[#2e2e2e]">
           --------------------------------------------------
         </span>
-        <span aria-hidden className="text-[#8a7a5f]">
+        <span aria-hidden className="text-[#a3a3a3]">
           -.
         </span>
       </header>
@@ -54,11 +54,11 @@ export function Slider({
   return (
     <label className="block select-none">
       <span className="flex items-baseline justify-between text-[11px] tracking-[0.15em]">
-        <span className="text-[#cbb98f]">
+        <span className="text-[#d4d4d4]">
           &gt; {label}
-          {hint && <span className="ml-2 normal-case tracking-normal text-[#8a7a5f]">{hint}</span>}
+          {hint && <span className="ml-2 normal-case tracking-normal text-[#a3a3a3]">{hint}</span>}
         </span>
-        <span className="text-[#ffb000] tabular-nums">{shown}</span>
+        <span className="text-[#ffffff] tabular-nums">{shown}</span>
       </span>
       <input
         type="range"
@@ -91,12 +91,12 @@ export function Toggle({
       onClick={() => onChange(!checked)}
       className="flex w-full items-center justify-between text-[11px] tracking-[0.15em]"
     >
-      <span className="text-[#cbb98f]">&gt; {label}</span>
+      <span className="text-[#d4d4d4]">&gt; {label}</span>
       <span
         className={`border px-2 py-0.5 tabular-nums ${
           checked
-            ? "border-[#ffb000] bg-[#ffb000]/15 text-[#ffb000]"
-            : "border-[#3a2f22] text-[#8a7a5f]"
+            ? "border-[#ffffff] bg-[#ffffff]/15 text-[#ffffff]"
+            : "border-[#2e2e2e] text-[#a3a3a3]"
         }`}
       >
         {checked ? "[ON ]" : "[OFF]"}
@@ -118,7 +118,7 @@ export function Segmented<T extends string>({
 }) {
   return (
     <div>
-      <div className="mb-1.5 text-[11px] tracking-[0.15em] text-[#cbb98f]">&gt; {label}</div>
+      <div className="mb-1.5 text-[11px] tracking-[0.15em] text-[#d4d4d4]">&gt; {label}</div>
       <div className="flex flex-wrap gap-1">
         {options.map((o) => (
           <button
@@ -127,8 +127,8 @@ export function Segmented<T extends string>({
             onClick={() => onChange(o.value)}
             className={`border px-2 py-1 text-[11px] tracking-wider transition-colors ${
               value === o.value
-                ? "border-[#ffb000] bg-[#ffb000] text-black shadow-[0_0_12px_rgba(255,176,0,0.45)]"
-                : "border-[#3a2f22] text-[#cbb98f] hover:border-[#ffb000]/60 hover:text-[#ffb000]"
+                ? "border-[#ffffff] bg-[#ffffff] text-black shadow-[0_0_12px_rgba(255,255,255,0.45)]"
+                : "border-[#2e2e2e] text-[#d4d4d4] hover:border-[#ffffff]/60 hover:text-[#ffffff]"
             }`}
           >
             {o.label}
@@ -159,8 +159,8 @@ export function TermButton({
       disabled={disabled}
       className={`border px-3 py-2 text-[11px] font-semibold tracking-[0.18em] transition-all disabled:cursor-not-allowed disabled:opacity-40 ${
         primary
-          ? "border-[#ffb000] bg-[#ffb000] text-black hover:bg-[#ffc233] hover:shadow-[0_0_18px_rgba(255,176,0,0.5)]"
-          : "border-[#3a2f22] bg-transparent text-[#e8ddc9] hover:border-[#ffb000] hover:text-[#ffb000]"
+          ? "border-[#ffffff] bg-[#ffffff] text-black hover:bg-[#e5e5e5] hover:shadow-[0_0_18px_rgba(255,255,255,0.5)]"
+          : "border-[#2e2e2e] bg-transparent text-[#f5f5f5] hover:border-[#ffffff] hover:text-[#ffffff]"
       } ${className}`}
     >
       {children}
